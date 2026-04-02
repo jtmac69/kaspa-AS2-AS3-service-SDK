@@ -20,9 +20,12 @@ The **Kasia messaging app** has already proven that encrypted, compressed peer-t
 8. [Phase 6: SDK API & Service Layer](#8-phase-6-sdk-api--service-layer)
 9. [Phase 7: Monitoring, Logging & Compliance](#9-phase-7-monitoring-logging--compliance)
 10. [Phase 8: Testing & Certification](#10-phase-8-testing--certification)
-11. [Technical Challenges & Solutions](#11-technical-challenges--solutions)
-12. [Technology Stack](#12-technology-stack)
-13. [Appendix: AS2 vs KAS-EDI Comparison](#13-appendix-as2-vs-kas-edi-comparison)
+11. [Phase 9: Management Dashboard & UI](#11-phase-9-management-dashboard--ui)
+12. [Phase 10: Job Orchestration & Multi-Partner Scheduling](#12-phase-10-job-orchestration--multi-partner-scheduling)
+13. [Phase 11: I/O Integration Layer (File, NiFi, Kafka, Flink)](#13-phase-11-io-integration-layer-file-nifi-kafka-flink)
+14. [Technical Challenges & Solutions](#14-technical-challenges--solutions)
+15. [Technology Stack](#12-technology-stack)
+16. [Appendix: AS2 vs KAS-EDI Comparison](#16-appendix-as2-vs-kas-edi-comparison)
 
 ---
 
@@ -31,43 +34,62 @@ The **Kasia messaging app** has already proven that encrypted, compressed peer-t
 ### High-Level Component Diagram
 
 ```
-+------------------------------------------------------------------+
-|                        KAS-EDI SDK                                |
-|                                                                   |
-|  +-------------------+    +-------------------+    +------------+ |
-|  | EDI Message       |    | AS2/AS3 Security  |    | Trading    | |
-|  | Handler           |    | Engine            |    | Partner    | |
-|  | - X12 Parser      |    | - S/MIME Encrypt  |    | Registry   | |
-|  | - EDIFACT Parser   |    | - Digital Sign    |    | - Certs    | |
-|  | - Validation       |    | - X.509 Certs     |    | - Profiles | |
-|  | - Translation     |    | - MIC Calc        |    | - Routing  | |
-|  +--------+----------+    +--------+----------+    +------+-----+ |
-|           |                        |                      |       |
-|  +--------v------------------------v----------------------v-----+ |
-|  |                    Protocol Layer (KAS-EDI)                  | |
-|  |  - Message Framing & Chunking                                | |
-|  |  - Envelope Construction (KAS-EDI headers)                   | |
-|  |  - MDN Request/Response Protocol                             | |
-|  |  - Message Reassembly & Ordering                             | |
-|  +------------------------------+-------------------------------+ |
-|                                 |                                 |
-|  +------------------------------v-------------------------------+ |
-|  |                 Kaspa Transport Adapter                      | |
-|  |  - Wallet Management (send/receive)                          | |
-|  |  - Transaction Builder (payload embedding)                   | |
-|  |  - Transaction Monitor (incoming message detection)          | |
-|  |  - UTXO Management                                           | |
-|  |  - Fee Estimation                                            | |
-|  +------------------------------+-------------------------------+ |
-|                                 |                                 |
-+------------------------------------------------------------------+
-                                  |
-                    +-------------v--------------+
-                    |     Kaspa Network (L1)      |
-                    |     BlockDAG ~10 BPS        |
-                    |     ~1s confirmation         |
-                    |     ~10s finality            |
-                    +-----------------------------+
++==========================================================================================+
+|                              Management & Operations Layer                                |
+|                                                                                          |
+|  +-------------------------+  +----------------------------+  +------------------------+ |
+|  | Dashboard UI (React)    |  | Job Orchestrator           |  | Certificate Monitor    | |
+|  | - Partner management    |  | - Job scheduling (cron)    |  | - Expiry alerts        | |
+|  | - Message explorer      |  | - Multi-partner balancing  |  | - Auto-rotation        | |
+|  | - Certificate lifecycle |  | - Retry / dead-letter      |  | - Health dashboard     | |
+|  | - Real-time monitoring  |  | - Concurrency control      |  | - Notification engine  | |
+|  +------------+------------+  +-------------+--------------+  +-----------+------------+ |
+|               |                             |                             |               |
++==========================================================================================+
+                |                             |                             |
++==========================================================================================+
+|                               I/O Integration Layer                                      |
+|                                                                                          |
+|  +------------------+  +------------------+  +------------------+  +------------------+  |
+|  | File Watcher     |  | Kafka Bridge     |  | REST API         |  | NiFi / External  |  |
+|  | inbox/ outbox/   |  | kafkajs producer |  | Fastify          |  | via InvokeHTTP   |  |
+|  | sent/ failed/    |  | & consumer       |  | endpoints        |  | or Kafka topics  |  |
+|  +--------+---------+  +--------+---------+  +--------+---------+  +--------+---------+  |
+|           |                     |                      |                     |            |
++==========================================================================================+
+                |                             |
++==========================================================================================+
+|                                   KAS-EDI SDK Core                                       |
+|                                                                                          |
+|  +-------------------+    +-------------------+    +----------------------------------+  |
+|  | EDI Message       |    | AS2/AS3 Security  |    | Trading Partner Registry         |  |
+|  | Handler           |    | Engine            |    | - Profiles & capabilities        |  |
+|  | - X12 Parser      |    | - S/MIME Encrypt  |    | - Certificates (sign + encrypt)  |  |
+|  | - EDIFACT Parser  |    | - Digital Sign    |    | - On-chain handshake protocol    |  |
+|  | - Validation      |    | - X.509 Certs     |    | - Address <-> Partner ID mapping |  |
+|  | - Translation     |    | - MIC Calc        |    +----------------------------------+  |
+|  +--------+----------+    +--------+----------+                                          |
+|           |                        |                                                     |
+|  +--------v------------------------v---------------------------------------------------+ |
+|  |                         Protocol Layer (KAS-EDI)                                    | |
+|  |  - Message Framing & Chunking          - MDN Request/Response Protocol              | |
+|  |  - Envelope Construction               - Message Reassembly & Ordering              | |
+|  +-------------------------------------+----------------------------------------------+ |
+|                                        |                                                 |
+|  +-------------------------------------v----------------------------------------------+  |
+|  |                          Kaspa Transport Adapter                                   |  |
+|  |  - Wallet Management (send/receive)    - Transaction Monitor (incoming detection)  |  |
+|  |  - Transaction Builder (payload embed) - UTXO Management & Fee Estimation          |  |
+|  +-------------------------------------+----------------------------------------------+  |
+|                                        |                                                 |
++==========================================================================================+
+                                         |
+                           +-------------v--------------+
+                           |     Kaspa Network (L1)      |
+                           |     BlockDAG ~10 BPS        |
+                           |     ~1s confirmation         |
+                           |     ~10s finality            |
+                           +-----------------------------+
 ```
 
 ### Design Principles
@@ -77,6 +99,9 @@ The **Kasia messaging app** has already proven that encrypted, compressed peer-t
 3. **Immutable Audit Trail**: Every message exchange is permanently recorded on the BlockDAG
 4. **Modular Architecture**: Each layer is independently testable and replaceable
 5. **Kasia-Informed**: Learn from Kasia's proven approach to encrypted messaging on Kaspa
+6. **Operations-First**: Production EDI demands monitoring, alerting, and management UI from day one
+7. **Integration-Native**: Service must plug into existing data pipelines (files, Kafka, NiFi, Flink) without requiring partners to change their internal systems
+8. **Multi-Tenancy & Job Isolation**: Many trading partner connections run concurrently; each is an independent, observable, manageable unit of work
 
 ---
 
